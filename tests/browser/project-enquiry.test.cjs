@@ -21,6 +21,7 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
       "/": ["index.html", "text/html"],
       "/preview/": ["index.html", "text/html"],
       "/assets/scripts/site.js": ["assets/scripts/site.js", "text/javascript"],
+      "/assets/videos/Video%20Project.mp4": ["assets/videos/Video Project.mp4", "video/mp4"],
       "/assets/styles/site.css": ["assets/styles/site.css", "text/css"]
     };
     for (const name of imageFiles) {
@@ -125,12 +126,62 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
   });
   await t.test("Renamed page resources and CSS watermark resolve from the project root", async () => {
     const resources = await evaluate(`Array.from(document.querySelectorAll('img[src], script[src], link[href]'), element => element.getAttribute('src') || element.getAttribute('href')).filter(url => url.startsWith('assets/'))`);
-    resources.push("assets/images/brand/auro-logo.jpg");
+    resources.push("assets/images/brand/auro-blue-orange.png");
     for (const resource of new Set(resources)) {
       const response = await fetch(`http://127.0.0.1:${server.address().port}/${resource}`);
       assert.equal(response.status, 200, resource);
     }
-    assert.ok((await evaluate(`getComputedStyle(document.querySelector('.hero'), '::after').backgroundImage`)).includes("images/brand/auro-logo.jpg"));
+    assert.ok((await evaluate(`getComputedStyle(document.querySelector('.hero'), '::after').backgroundImage`)).includes("images/brand/auro-blue-orange.png"));
+  });
+  await t.test("Supplied wordmark stays uncropped and the emblem favicon decodes", async () => {
+    const logos = await evaluate(`Promise.all(Array.from(document.querySelectorAll('.brand-logo, .intro-logo-wrap img'), async image => {
+      await image.decode();
+      const style = getComputedStyle(image);
+      return { source: image.getAttribute('src'), width: image.naturalWidth, height: image.naturalHeight, fit: style.objectFit, radius: style.borderRadius };
+    }))`);
+    assert.equal(logos.length, 3);
+    for (const logo of logos) {
+      assert.equal(logo.source, "assets/images/brand/auro-blue-orange.png");
+      assert.equal(logo.width, 1380);
+      assert.equal(logo.height, 510);
+      assert.notEqual(logo.fit, "cover");
+      assert.notEqual(logo.radius, "50%");
+    }
+    const icon = await evaluate(`(async () => {
+      const image = new Image();
+      image.src = document.querySelector('link[rel="icon"]').href;
+      await image.decode();
+      return { width: image.naturalWidth, height: image.naturalHeight };
+    })()`);
+    assert.deepEqual(icon, { width: 128, height: 128 });
+  });
+  await t.test("Transparent brand assets blend into both themes without rectangular backdrops", async () => {
+    for (const theme of ["light", "dark"]) {
+      const result = await evaluate(`(async () => {
+        if (document.documentElement.dataset.theme !== ${JSON.stringify(theme)}) document.querySelector('#theme-toggle').click();
+        const logo = document.querySelector('.brand-logo');
+        await logo.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = logo.naturalWidth;
+        canvas.height = logo.naturalHeight;
+        const context = canvas.getContext('2d');
+        context.drawImage(logo, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        const corners = [0, canvas.width - 1, (canvas.height - 1) * canvas.width, canvas.width * canvas.height - 1];
+        const style = getComputedStyle(logo);
+        return {
+          cornerAlphas: corners.map(pixel => pixels[pixel * 4 + 3]),
+          visiblePixels: pixels.some((value, index) => index % 4 === 3 && value === 255),
+          background: style.backgroundColor,
+          border: style.borderTopWidth
+        };
+      })()`);
+      assert.deepEqual(result.cornerAlphas, [0, 0, 0, 0]);
+      assert.equal(result.visiblePixels, true);
+      assert.equal(result.background, "rgba(0, 0, 0, 0)");
+      assert.equal(result.border, "0px");
+    }
+    await evaluate(`document.querySelector('#theme-toggle').click()`);
   });
   const field = (name) => `document.querySelector('#contact-form [name="${name}"]')`;
   async function fill(name, value) {
@@ -192,7 +243,7 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
     await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
   });
 
-  await t.test("Service cards align and contact fields show the accent focus outline", async () => {
+  await t.test("Service cards align and contact fields show theme-appropriate focus outlines", async () => {
     await resize(1440);
     const layout = await evaluate(`(() => {
       const cards=Array.from(document.querySelectorAll('.service-card')).slice(0,3);
@@ -208,13 +259,19 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
     assert.ok(Math.max(...layout.linkBottoms)-Math.min(...layout.linkBottoms) < 1);
     assert.equal(layout.cardDisplay, "flex");
     assert.match(layout.heroNote, /Websites built around your business/);
-    const focusStyle = await evaluate(`(() => {
-      const field=document.querySelector('#contact-name');
-      field.focus();
-      const style=getComputedStyle(field);
-      return {outlineStyle:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor};
-    })()`);
-    assert.deepEqual(focusStyle, { outlineStyle: "solid", outlineWidth: "3px", outlineColor: "rgb(105, 186, 255)" });
+    for (const theme of ["light", "dark"]) {
+      const focusStyle = await evaluate(`(() => {
+        if (document.documentElement.dataset.theme !== ${JSON.stringify(theme)}) document.querySelector('#theme-toggle').click();
+        const field=document.querySelector('#contact-name');
+        field.focus();
+        const style=getComputedStyle(field);
+        return {outlineStyle:style.outlineStyle,outlineWidth:style.outlineWidth,outlineColor:style.outlineColor};
+      })()`);
+      assert.deepEqual(focusStyle, {
+        outlineStyle: "solid", outlineWidth: "3px",
+        outlineColor: theme === "dark" ? "rgb(255, 148, 31)" : "rgb(7, 91, 181)"
+      });
+    }
   });
 
   await t.test("Scroll reveals rise in a stagger and respect reduced motion", async () => {
@@ -375,7 +432,7 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
           if (window.innerWidth <= 820 && !document.querySelector('#nav-links').classList.contains('is-open')) document.querySelector('.menu-toggle').click();
           if (document.documentElement.dataset.theme !== ${JSON.stringify(theme)}) document.querySelector('#theme-toggle').click();
         })()`);
-        const expectedBackground = theme === "dark" ? "rgb(8, 12, 20)" : "rgb(244, 248, 255)";
+        const expectedBackground = theme === "dark" ? "rgb(7, 11, 20)" : "rgb(245, 248, 255)";
         for (let attempt = 0; attempt < 20; attempt++) {
           if (await evaluate(`getComputedStyle(document.body).backgroundColor`) === expectedBackground) break;
           await delay(50);
@@ -401,7 +458,7 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
         assert.equal(colors.scheme, theme);
         assert.deepEqual(colors.sectionText, [expectedText, expectedText, expectedText]);
         assert.equal(colors.surface, theme === "dark" ? "rgb(21, 31, 45)" : "rgb(255, 255, 255)");
-        assert.equal(colors.metadata, theme === "dark" ? "#080c14" : "#f4f8ff");
+        assert.equal(colors.metadata, theme === "dark" ? "#070b14" : "#f5f8ff");
         assert.equal(colors.decorationPointerEvents, "none");
         assert.equal(colors.decorationFilter, "blur(55px)");
         assert.equal(colors.overflow, false);
@@ -418,15 +475,15 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
       assert.equal((await fetch(asset)).status, 200, asset);
     }
   });
-  await t.test("Service images decode and the hero preview does not overlap its footer", async () => {
+  await t.test("Service images decode and the hero video stays inside its preview", async () => {
     for (const width of [320, 375, 820, 1440]) {
       await resize(width);
       const layout = await evaluate(`(() => {
-        const copy=document.querySelector('.preview-copy').getBoundingClientRect();
-        const footer=document.querySelector('.preview-bottom').getBoundingClientRect();
-        return {overlap:copy.bottom>footer.top+1, clipped:Array.from(document.querySelectorAll('.service-card,.contact-form,.hero-copy')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className)};
+        const video=document.querySelector('.preview-video').getBoundingClientRect();
+        const box=document.querySelector('.preview-window').getBoundingClientRect();
+        return {overlap:video.left<box.left-1 || video.right>box.right+1 || video.bottom>box.bottom+1, clipped:Array.from(document.querySelectorAll('.service-card,.contact-form,.hero-copy')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className)};
       })()`);
-      assert.equal(layout.overlap, false, `Preview content overlaps at ${width}px`);
+      assert.equal(layout.overlap, false, `Video overflows at ${width}px`);
       assert.deepEqual(layout.clipped, [], `Clipped content at ${width}px`);
     }
     const broken = await evaluate(`(async () => {
@@ -439,6 +496,31 @@ test("Website acceptance checks in a real browser (no messages are sent)", { tim
       return failures;
     })()`);
     assert.deepEqual(broken, []);
+  });
+  await t.test("Hero MP4 decodes, loops, and respects reduced motion", async () => {
+    const video = await evaluate(`(async () => {
+      const video = document.querySelector('.preview-video');
+      if (video.readyState < 2) await new Promise((resolve, reject) => {
+        video.addEventListener('loadeddata', resolve, {once:true});
+        video.addEventListener('error', () => reject(new Error('Video failed to decode')), {once:true});
+      });
+      return {loop:video.loop, muted:video.muted, controls:video.controls, inline:video.playsInline, paused:video.paused, width:video.videoWidth, duration:video.duration};
+    })()`);
+    assert.equal(video.loop, true);
+    assert.equal(video.muted, true);
+    assert.equal(video.controls, true);
+    assert.equal(video.inline, true);
+    assert.equal(video.paused, true);
+    assert.ok(video.width > 0);
+    assert.ok(video.duration > 0);
+    await evaluate(`document.querySelector('.preview-video').play()`);
+    const start = await evaluate(`document.querySelector('.preview-video').currentTime`);
+    await delay(250);
+    assert.ok(await evaluate(`document.querySelector('.preview-video').currentTime`) > start);
+    await evaluate(`document.querySelector('.preview-video').currentTime = document.querySelector('.preview-video').duration - .1`);
+    await delay(450);
+    assert.ok(await evaluate(`document.querySelector('.preview-video').currentTime < 2`));
+    await evaluate(`document.querySelector('.preview-video').pause()`);
   });
   await t.test("FAQ keyboard activation, internal anchors, labels, and reduced motion work", async () => {
     const issues = await evaluate(`(() => {

@@ -14,12 +14,14 @@ This repository contains the source code and documentation for the official **Au
 - Responsive design for desktop, tablet, and mobile devices.
 - Modern and intuitive user interface.
 - Bold geometric Sora headings and Space Grotesk body text with responsive font sizes.
-- Blue-and-black gradients with decorative blurred background shapes and matching service illustrations.
+- Blue-and-orange branding with navy backgrounds, warm accent gradients, and coordinated service illustrations.
+- Supplied logo artwork presented as a transparent, uncropped wordmark in the header, footer, intro, and hero watermark, without rectangular backdrops in either theme; includes a transparent emblem favicon.
 - One-page sections for the freelance approach, services, and project process.
 - FAQ accordion for common project enquiries.
-- Persistent light/dark theme toggle with pale blue/white light mode and blue/black dark mode.
+- Persistent light/dark theme toggle with pale blue/white light mode and navy dark mode, both with orange accents.
 - Upward scroll reveals, opposing hero entrances, and preview float effects that respect reduced-motion preferences.
 - Short animated logo intro that fades away automatically and is skipped for reduced motion or keyboard navigation.
+- The hero preview plays `assets/videos/Video Project.mp4` muted on a loop, with native playback controls; reduced-motion users can start playback manually.
 - Service links preselect the matching option in the contact form.
 - Service category filters help visitors explore offerings; all services remain visible without JavaScript.
 - Navigation highlights the current section while scrolling.
@@ -77,7 +79,8 @@ auro-infotech-website/
 │   │   └── site.js
 │   └── images/
 │       ├── brand/
-│       │   └── auro-logo.jpg
+│       │   ├── auro-blue-orange.png
+│       │   └── auro-icon-transparent.png
 │       └── services/
 │           ├── website-development.svg
 │           ├── ecommerce-development.svg

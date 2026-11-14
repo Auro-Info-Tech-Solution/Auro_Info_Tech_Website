@@ -12,7 +12,7 @@ function setTheme(theme) {
   themeButton?.setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} mode`);
   if (themeLabel) themeLabel.textContent = isDark ? "Light" : "Dark";
   if (themeIcon) themeIcon.textContent = isDark ? "☀" : "☾";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", isDark ? "#080c14" : "#f4f8ff");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", isDark ? "#070b14" : "#f5f8ff");
 }
 
 let savedTheme;
@@ -138,6 +138,24 @@ if (serviceFilterButtons.length && serviceCards.length && serviceFilterStatus) {
 }
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const previewVideo = document.querySelector(".preview-video");
+if (previewVideo) {
+  const respectVideoMotionPreference = () => {
+    previewVideo.autoplay = !reducedMotion.matches;
+    if (reducedMotion.matches) previewVideo.pause();
+  };
+  respectVideoMotionPreference();
+  if (reducedMotion.addEventListener) {
+    reducedMotion.addEventListener("change", respectVideoMotionPreference);
+  } else {
+    reducedMotion.addListener(respectVideoMotionPreference);
+  }
+  const showVideoError = () => {
+    document.querySelector("#video-status").hidden = false;
+  };
+  previewVideo.addEventListener("error", showVideoError);
+  previewVideo.querySelector("source").addEventListener("error", showVideoError);
+}
 if ("IntersectionObserver" in window && typeof Element.prototype.animate === "function" && !reducedMotion.matches) {
   const entranceAnimations = new Set();
   const entranceDelays = new WeakMap();
